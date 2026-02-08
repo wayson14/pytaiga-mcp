@@ -1862,4 +1862,9 @@ def session_status(session_id: Optional[str] = None) -> Dict[str, Any]:
 
 # --- Run the server ---
 if __name__ == "__main__":
-    mcp.run()
+    import sys
+    if "--sse" in sys.argv:
+        mcp.settings.port = 8765
+        mcp.run(transport="sse")
+    else:
+        mcp.run()

@@ -7,6 +7,8 @@ import pytest
 
 import src.server
 from src.server import (
+    create_project,
+    delete_project,
     create_user_story,
     delete_user_story,
     get_project,
@@ -34,6 +36,17 @@ class TestTaigaIntegration:
         # Cleanup session
         src.server.active_sessions.pop(sid, None)
 
+    # @pytest.fixture
+    # def mockup_project_id(self, session_id):
+    #     """Create a real project"""
+    #     mockup_project = create_project(name="Test Project", description="Test description", session_id=session_id)
+    #     mockup_project_id = mockup_project["id"]
+    #     yield mockup_project_id
+
+    #     # Cleanup project
+    #     delete_project(mockup_project_id, session_id)
+
+
     def test_login(self):
         """Test that login returns a valid session_id."""
         result = login(TEST_HOST, TEST_USERNAME, TEST_PASSWORD)
@@ -42,8 +55,48 @@ class TestTaigaIntegration:
         # Cleanup
         src.server.active_sessions.pop(result["session_id"], None)
 
+    def test_project_creation(self, session_id):
+        """Test creating a project with real API calls"""
+        
+        name = f"Test Project {uuid.uuid4()}"
+        description = "Integration test project"
+        project = create_project(name=name, 
+                                 description=description,
+                                 session_id=session_id)
+        
+        project_id = project["id"]
+
+        try:
+            # Get the list of projects and verify our story is there
+            time.sleep(1)  # Small delay to ensure creation is complete
+            projects = list_projects(session_id=session_id)
+
+            found = any(p["id"] == project_id for p in projects)
+            assert found, "Created user story not found in stories list"
+        finally:
+            # Clean up - delete the test user story
+            # try:
+            result = delete_project(project_id=project_id, session_id=session_id)
+            assert result["status"] == "deleted"
+            assert result["project_id"] == project_id
+            # except Exception:
+            #     # If delete fails, try to rename it for manual cleanup
+            #     try:
+            #         update_project(
+            #             project_id=project_id,
+            #             description=json.dumps({"description": f"[TEST - CAN DELETE] {description}"}),
+            #             session_id=session_id
+            #         )
+            #     except Exception:
+            #         pass
+
+
     def test_project_access(self, session_id):
         """Test access to projects using real API calls"""
+        # 0. Create mockup project
+        mockup_project = create_project(name="Test Project", description="Test description", session_id=session_id)
+        mockup_project_id = mockup_project["id"]
+
         # 1. List projects
         projects = list_projects(session_id)
 
@@ -69,8 +122,18 @@ class TestTaigaIntegration:
             # 4. Restore the original name
             update_project(project_id, json.dumps({"name": original_name}), session_id)
 
+
+        # 5. Cleanup mockup project
+        delete_project(mockup_project_id, session_id)
+            
+
     def test_user_story_workflow(self, session_id):
         """Test user story creation and listing with real API calls"""
+        
+        # Create mockup project
+        mockup_project = create_project(name="Test Project", description="Test description", session_id=session_id)
+        mockup_project_id = mockup_project["id"]
+
         # Get the first project for testing
         projects = list_projects(session_id)
         assert len(projects) > 0, "No projects found in your Taiga account"
@@ -107,3 +170,5 @@ class TestTaigaIntegration:
                     )
                 except Exception:
                     pass
+        # Cleanup mockup project
+        delete_project(mockup_project_id, session_id)
